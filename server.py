@@ -1,8 +1,7 @@
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, render_template_string
 from flask_cors import CORS
 import os
-import
-# ===== Config =====
+
 UPLOAD_FOLDER = os.path.abspath("./uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
@@ -23,14 +22,26 @@ def upload():
 def uploaded_file(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
-
-@app.route("/")
+# ===== UI หน้าเว็บแสดงไฟล์ =====
+@app.route('/')
 def index():
-    return jsonify({
-        "message": "Drum Cloud Server is running",
-        "routes": ["/upload", "/uploads/<filename>", "/start_record", "/stop_record"]
-    })
+    files = os.listdir(UPLOAD_FOLDER)
+    file_list = "".join(
+        [f'<li>{f} <audio controls src="/uploads/{f}"></audio></li>' for f in files]
+    )
 
+    html = f"""
+    <html>
+    <head><title>Drum Cloud Player</title></head>
+    <body>
+        <h1>🎵 Drum Recordings</h1>
+        <ul>
+            {file_list if files else "<p>No recordings yet</p>"}
+        </ul>
+    </body>
+    </html>
+    """
+    return render_template_string(html)
 
 # ===== Main =====
 if __name__ == "__main__":
