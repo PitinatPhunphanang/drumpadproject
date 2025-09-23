@@ -1,3 +1,4 @@
+
 import serial
 import threading
 import pygame
@@ -7,12 +8,17 @@ import numpy as np
 import queue
 import wave
 import requests
+import os
+import datetime
 
 # ====== CONFIG ======
 SERIAL_PORT_DRUM = "/dev/ttyACM0"  # ปรับตามเครื่องของคุณ
 SERIAL_PORT_CTRL = "/dev/ttyACM1"
 BAUD_RATE = 115200
-UPLOAD_URL = "http://127.0.0.1:5000/upload"
+UPLOAD_URL = "https://drum-cloud-server.onrender.com/upload"
+UPLOAD_FOLDER = "./uploads"
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
 # ====== DRUM MAP ======
 DRUM_MAP = {
     "HIT": "snare.wav",
@@ -48,7 +54,7 @@ BPM = 120
 MODE = 2
 isRecording = False
 record_q = queue.Queue()
-FILENAME = "recorded.wav"
+FILENAME = None
 
 # ====== Play Sound ======
 def play_sound(key):
@@ -82,7 +88,7 @@ def serial_worker_drum(port, baud, mapping):
 
 # ====== Serial Ctrl ======
 def serial_worker_ctrl(port, baud):
-    global VOLUME, BPM, MODE, isRecording
+    global VOLUME, BPM, MODE, isRecording, FILENAME
     try:
         ser = serial.Serial(port, baud, timeout=1)
         while True:
@@ -103,7 +109,9 @@ def serial_worker_ctrl(port, baud):
                 except: pass
             elif line == "Recording Started":
                 isRecording = True
-                print("Recording started")
+                # ตั้งชื่อไฟล์ใหม่ตามเวลา
+                FILENAME = os.path.join(UPLOAD_FOLDER, f"recording_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.wav")
+                print("Recording started ->", FILENAME)
             elif line == "Recording Stopped":
                 isRecording = False
                 print("Recording stopped")
@@ -111,15 +119,15 @@ def serial_worker_ctrl(port, baud):
         print(f"Ctrl serial error: {e}")
 
 # ====== Recording Worker ======
-def audio_callback(indata, frames, time, status):
+def audio_callback(indata, frames, time_, status):
     if isRecording:
         record_q.put(indata.copy())
 
 def record_worker():
-    global isRecording
+    global isRecording, FILENAME
     with sd.InputStream(samplerate=44100, channels=1, dtype='float32', callback=audio_callback):
         while True:
-            if isRecording:
+            if isRecording and FILENAME:
                 frames = []
                 while isRecording:
                     try: frames.append(record_q.get(timeout=0.1))
@@ -148,6 +156,13 @@ def upload_file(filepath):
     except Exception as e:
         print("Upload failed:", e)
 
+# ====== Upload Existing Files ======
+def upload_existing(folder=UPLOAD_FOLDER):
+    for fname in os.listdir(folder):
+        if fname.endswith(".wav"):
+            filepath = os.path.join(folder, fname)
+            upload_file(filepath)
+
 # ====== Metronome ======
 def metronome_worker():
     while True:
@@ -161,6 +176,9 @@ def metronome_worker():
 
 # ====== Main ======
 def main():
+    # อัปโหลดไฟล์เก่าทั้งหมดขึ้น Render ก่อน
+    upload_existing(UPLOAD_FOLDER)
+
     threading.Thread(target=serial_worker_drum, args=(SERIAL_PORT_DRUM, BAUD_RATE, DRUM_MAP), daemon=True).start()
     threading.Thread(target=serial_worker_ctrl, args=(SERIAL_PORT_CTRL, BAUD_RATE), daemon=True).start()
     threading.Thread(target=metronome_worker, daemon=True).start()
@@ -177,3 +195,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

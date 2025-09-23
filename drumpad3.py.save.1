@@ -1,0 +1,67 @@
+# ====== Recording Worker ======
+def audio_callback(indata, frames, time, status):
+    if isRecording:
+        record_q.put(indata.copy())
+
+def record_worker():
+    global isRecording
+    with sd.InputStream(samplerate=44100, channels=1, dtype='float32', callback=audio_callback):
+        while True:
+            if isRecording:
+                frames = []
+                while isRecording:
+                    try: frames.append(record_q.get(timeout=0.1))
+                    except queue.Empty: pass
+                # แปลง float32 -> int16
+                frames_int16 = np.concatenate(frames)
+                frames_int16 = (frames_int16 * 32767).astype(np.int16)
+                # Save WAV
+                wf = wave.open(FILENAME, 'wb')
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(44100)
+                wf.writeframes(frames_int16.tobytes())
+                wf.close()
+                print(f"Recording saved: {FILENAME}")
+                upload_file(FILENAME)
+            else:
+                time.sleep(0.1)
+
+# ====== Upload File ======
+def upload_file(filepath):
+    try:
+        with open(filepath, 'rb') as f:
+            r = requests.post(UPLOAD_URL, files={'file': f})
+        print("Upload response:", r.text)
+    except Exception as e:
+        print("Upload failed:", e)
+
+# ====== Metronome ======
+def metronome_worker():
+    while True:
+        if MODE == 1 and METRONOME is not None:
+            start = time.time()
+            METRONOME.play()
+            elapsed = time.time() - start
+            time.sleep(max(0, 60.0 / BPM - elapsed))
+        else:
+            time.sleep(0.1)
+
+# ====== Main ======
+def main():
+    threading.Thread(target=serial_worker_drum, args=(SERIAL_PORT_DRUM, BAUD_RATE, DRUM_MAP), daemon=True).start()
+    threading.Thread(target=serial_worker_ctrl, args=(SERIAL_PORT_CTRL, BAUD_RATE), daemon=True).start()
+    threading.Thread(target=metronome_worker, daemon=True).start()
+    threading.Thread(target=record_worker, daemon=True).start()
+
+    try:
+        while True:
+            print(f"Mode={MODE}, BPM={BPM}, Volumes={VOLUME}, Recording={isRecording}")
+            time.sleep(2)
+    except KeyboardInterrupt:
+        print("Program terminated")
+    finally:
+        pygame.mixer.quit()
+
+if __name__ == "__main__":
+    main()
