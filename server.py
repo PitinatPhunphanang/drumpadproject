@@ -19,16 +19,19 @@ def upload():
     f.save(save_path)
     return jsonify({"status": "file saved", "url": f"/uploads/{f.filename}"})
 
+
 # ===== Serve Uploaded File =====
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
+
 
 # ===== List Files (JSON) =====
 @app.route('/list')
 def list_files():
     files = [f for f in os.listdir(UPLOAD_FOLDER) if f.endswith(".wav")]
     return jsonify(files)
+
 
 # ===== HTML Page with Audio Players (Bootstrap UI) =====
 @app.route('/')
@@ -40,7 +43,7 @@ def index():
     for f in files:
         file_list_html += f"""
         <div class="col-12 col-md-6 col-lg-4">
-            <div class="card shadow-sm mb-3">
+            <div class="card mb-3 shadow-lg">
                 <div class="card-body">
                     <h6 class="card-title">{f}</h6>
                     <audio controls class="w-100">
@@ -62,8 +65,25 @@ def index():
         <title>🥁 Drum Recordings</title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
         <style>
-            body {{ background:#f8f9fa; font-family: 'Prompt', sans-serif; }}
-            h1 {{ margin:20px 0; text-align:center; color:#dc3545; }}
+            body {{
+                background:#121212;   /* พื้นหลังสีดำ */
+                font-family: 'Prompt', sans-serif;
+            }}
+            h1 {{
+                margin:20px 0;
+                text-align:center;
+                color:#ffffff;       /* ตัวอักษรสีขาว */
+            }}
+            .card {{
+                background:#ffffff;  /* กล่องสีขาว */
+                border-radius: 12px;
+                box-shadow: 0 4px 15px rgba(0,0,0,0.4); /* เงานุ่ม */
+                transition: transform 0.2s ease, box-shadow 0.2s ease;
+            }}
+            .card:hover {{
+                transform: translateY(-4px);
+                box-shadow: 0 8px 20px rgba(0,0,0,0.6); /* hover เด่นขึ้น */
+            }}
         </style>
     </head>
     <body class="container py-4">
@@ -75,6 +95,7 @@ def index():
     </body>
     </html>
     """
+
 
 # ===== Main =====
 if __name__ == "__main__":
