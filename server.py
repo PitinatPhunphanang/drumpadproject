@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import os
-
+import
 # ===== Config =====
 UPLOAD_FOLDER = os.path.abspath("./uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
