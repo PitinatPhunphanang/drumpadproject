@@ -66,7 +66,7 @@ def index():
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
         <style>
             body {{
-                background:#121212;   /* พื้นหลังสีดำ */
+                background:#333333;   /* พื้นหลังสีดำ */
                 font-family: 'Prompt', sans-serif;
             }}
             h1 {{
