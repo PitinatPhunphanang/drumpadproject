@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+from flask_socketio import SocketIO, emit
 import os
 
 # ===== Config =====
@@ -8,6 +9,7 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 app = Flask(__name__)
 CORS(app)
+socketio = SocketIO(app, cors_allowed_origins="*")
 
 # ===== Upload File =====
 @app.route('/upload', methods=['POST'])
@@ -26,14 +28,14 @@ def uploaded_file(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 
-# ===== List Files (JSON) =====
+# ===== List Files =====
 @app.route('/list')
 def list_files():
     files = [f for f in os.listdir(UPLOAD_FOLDER) if f.endswith(".wav")]
     return jsonify(files)
 
 
-# ===== HTML Page with Audio Players (Bootstrap UI) =====
+# ===== HTML Page =====
 @app.route('/')
 def index():
     files = [f for f in os.listdir(UPLOAD_FOLDER) if f.endswith(".wav")]
@@ -58,46 +60,81 @@ def index():
 
     return f"""
     <!DOCTYPE html>
-    <html lang="th">
+    <html>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>🥁 Drum Recordings</title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
         <style>
-            body {{
-                background:#333333;   /* พื้นหลังสีดำ */
-                font-family: 'Prompt', sans-serif;
-            }}
-            h1 {{
-                margin:20px 0;
-                text-align:center;
-                color:#ffffff;       /* ตัวอักษรสีขาว */
-            }}
-            .card {{
-                background:#ffffff;  /* กล่องสีขาว */
-                border-radius: 12px;
-                box-shadow: 0 4px 15px rgba(0,0,0,0.4); /* เงานุ่ม */
-                transition: transform 0.2s ease, box-shadow 0.2s ease;
-            }}
-            .card:hover {{
-                transform: translateY(-4px);
-                box-shadow: 0 8px 20px rgba(0,0,0,0.6); /* hover เด่นขึ้น */
-            }}
+            body {{ background:#333; color:white; font-family:sans-serif; }}
+            h1 {{ text-align:center; margin:20px 0; }}
+            .card {{ background:white; color:black; border-radius:10px; }}
         </style>
     </head>
     <body class="container py-4">
         <h1>🥁 Drum Recordings</h1>
-        <div class="row">
-            {file_list_html if file_list_html else "<p class='text-center text-muted'>ยังไม่มีไฟล์</p>"}
+        <div class="row">{file_list_html if file_list_html else "<p class='text-center text-muted'>ยังไม่มีไฟล์</p>"}</div>
+        <div class="text-center mt-4">
+            <a href="/game" class="btn btn-danger btn-lg">🎮 Game Mode</a>
         </div>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     </body>
     </html>
     """
 
 
+# ===== Game Page =====
+@app.route('/game')
+def game():
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>🎮 Drum Hero</title>
+        <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+        <style>
+            body { background:black; margin:0; overflow:hidden; }
+            canvas { display:block; margin:0 auto; background:#111; }
+        </style>
+    </head>
+    <body>
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        <script>
+            const canvas = document.getElementById("gameCanvas");
+            const ctx = canvas.getContext("2d");
+            let notes = [];
+
+            // connect socket
+            const socket = io();
+
+            socket.on("drum_hit", data => {
+                console.log("Hit:", data);
+                notes.push({x: Math.random()*350, y:0, color:"lime"});
+            });
+
+            function draw() {
+                ctx.clearRect(0,0,canvas.width,canvas.height);
+                for (let n of notes) {
+                    ctx.fillStyle = n.color;
+                    ctx.fillRect(n.x, n.y, 40, 20);
+                    n.y += 3;
+                }
+                requestAnimationFrame(draw);
+            }
+            draw();
+        </script>
+    </body>
+    </html>
+    """
+
+# ===== WebSocket Handler =====
+@socketio.on("drum_hit")
+def handle_drum_hit(data):
+    print("Drum hit:", data)
+    emit("drum_hit", data, broadcast=True)
+
 # ===== Main =====
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    socketio.run(app, host="0.0.0.0", port=port)
